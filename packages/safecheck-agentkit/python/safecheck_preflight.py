@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import secrets
 import threading
@@ -110,6 +111,12 @@ class SafeCheckClient:
         raw_url = (api_url or os.getenv("SAFECHECK_API_URL") or DEFAULT_API_URL).rstrip("/")
         if not (raw_url.startswith("https://") or raw_url.startswith("http://")):
             raise ValueError(f"SafeCheck API URL must start with https:// or http:// (got {raw_url!r})")
+        if not math.isfinite(max_spend_usdc) or max_spend_usdc < 0:
+            raise ValueError(f"Invalid max_spend_usdc: {max_spend_usdc!r}")
+        if not math.isfinite(max_per_call_usdc) or max_per_call_usdc < 0:
+            raise ValueError(f"Invalid max_per_call_usdc: {max_per_call_usdc!r}")
+        if not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError(f"Invalid timeout_seconds: {timeout_seconds!r}")
         self.api_url = raw_url
         self.max_spend_atomic = int(round(max_spend_usdc * USDC_DECIMALS))
         self.max_per_call_atomic = int(round(max_per_call_usdc * USDC_DECIMALS))
@@ -178,7 +185,13 @@ class SafeCheckClient:
             return first.body
 
         hdr = first.headers.get("payment-required")
-        challenge = json.loads(base64.b64decode(hdr).decode("utf-8")) if hdr else first.body
+        if hdr:
+            try:
+                challenge = json.loads(base64.b64decode(hdr).decode("utf-8"))
+            except Exception as exc:
+                raise RuntimeError(f"Malformed PAYMENT-REQUIRED header: {exc}") from exc
+        else:
+            challenge = first.body
         if not self._sign_typed_data or not self.address:
             raise RuntimeError(
                 f"SafeCheck {path} requires x402 payment ($0.01 USDC on Base). "
@@ -190,7 +203,10 @@ class SafeCheckClient:
         if not req:
             raise RuntimeError("No supported exact EVM payment requirement in 402 challenge")
 
-        amount_atomic = int(req.get("amount") or req.get("maxAmountRequired") or 0)
+        try:
+            amount_atomic = int(req.get("amount") or req.get("maxAmountRequired") or 0)
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"Invalid payment amount in x402 challenge: {req.get('amount')!r}") from exc
         self._reserve_budget(amount_atomic)
 
         settled = False
@@ -258,6 +274,12 @@ class SafeCheckClient:
                 self.reserved_atomic -= amount_atomic
                 self.spent_atomic += amount_atomic
             settled = True
+            receipt_hdr = paid.headers.get("payment-response") or paid.headers.get("x-payment-response")
+            if receipt_hdr and isinstance(paid.body, dict) and not paid.body.get("settlement"):
+                try:
+                    paid.body["settlement"] = json.loads(base64.b64decode(receipt_hdr).decode("utf-8"))
+                except Exception:
+                    pass
             return paid.body
         finally:
             if not settled:
@@ -303,13 +325,26 @@ class SafeCheckClient:
 
     def inspect_eip7702(
         self,
-        accounts: list[str],
+        accounts: list[str] | None = None,
         expected_plain_eoa: bool = False,
         allowlisted_delegates: list[str] | None = None,
+        account: str | None = None,
+        simulate_call: dict[str, Any] | None = None,
+        use_simulate_v1: bool = False,
     ) -> dict[str, Any]:
-        body: dict[str, Any] = {"accounts": accounts, "expectedPlainEoa": expected_plain_eoa}
+        body: dict[str, Any] = {"expectedPlainEoa": expected_plain_eoa}
+        if accounts is not None:
+            body["accounts"] = accounts
+        elif account is not None:
+            body["account"] = account
+        else:
+            raise ValueError("Provide accounts or account")
         if allowlisted_delegates:
             body["allowlistedDelegates"] = allowlisted_delegates
+        if simulate_call is not None:
+            body["simulateCall"] = simulate_call
+        if use_simulate_v1:
+            body["useSimulateV1"] = True
         return self._call_paid("/v1/preflight/eip7702", body)
 
     def assert_safe_to_sign(
@@ -319,8 +354,17 @@ class SafeCheckClient:
         from_address: str | None = None,
         value: str | int | None = None,
         block_on_review: bool = False,
+        expected_plain_eoa_from: bool = False,
+        state_overrides: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        audit = self.preflight_transaction(to=to, data=data, from_address=from_address, value=value)
+        audit = self.preflight_transaction(
+            to=to,
+            data=data,
+            from_address=from_address,
+            value=value,
+            expected_plain_eoa_from=expected_plain_eoa_from,
+            state_overrides=state_overrides,
+        )
         preflight = audit.get("preflight") or {}
         action = preflight.get("recommendedAction")
         if action == "BLOCK" or (block_on_review and action == "REVIEW_SIGNERS"):

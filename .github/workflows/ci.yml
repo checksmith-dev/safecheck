@@ -1,0 +1,44 @@
+name: SafeCheck SDK CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          npm --prefix packages/safecheck-mcp install
+          npm --prefix packages/safecheck-agentkit install
+
+      - name: Strict checkJs typecheck & declaration freshness
+        run: |
+          npm --prefix packages/safecheck-mcp run build:types
+          npm --prefix packages/safecheck-mcp run typecheck
+          npm --prefix packages/safecheck-agentkit run build:types
+          npm --prefix packages/safecheck-agentkit run typecheck
+          git diff --exit-code packages/safecheck-mcp/types packages/safecheck-agentkit/types
+
+      - name: Run Node & Python test suites
+        run: |
+          npm --prefix packages/safecheck-mcp test
+          npm --prefix packages/safecheck-agentkit test
+          python3 -m unittest discover -s packages/safecheck-agentkit/tests -p "test_*.py" -v
+
+      - name: Verify npm tarballs & security advisories
+        run: |
+          (cd packages/safecheck-mcp && npm pack --dry-run && npm audit --audit-level=high)
+          (cd packages/safecheck-agentkit && npm pack --dry-run && npm audit --audit-level=high)

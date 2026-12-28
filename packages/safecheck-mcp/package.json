@@ -1,13 +1,20 @@
 {
   "name": "@checksmith/safecheck-mcp",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "mcpName": "dev.checksmith/safecheck",
   "description": "MCP server & x402 auto-paying client for Checksmith SafeCheck — Base Mainnet transaction pre-flight verifier, Safe CREATE2 parity auditor, and EIP-7702 delegation inspector ($0.01 USDC/call).",
   "type": "module",
   "main": "./src/client.js",
+  "types": "./types/client.d.ts",
   "exports": {
-    ".": "./src/client.js",
-    "./cli": "./src/cli.js"
+    ".": {
+      "types": "./types/client.d.ts",
+      "import": "./src/client.js"
+    },
+    "./cli": {
+      "types": "./types/cli.d.ts",
+      "import": "./src/cli.js"
+    }
   },
   "bin": {
     "safecheck-mcp": "src/cli.js"
@@ -15,12 +22,17 @@
   "files": [
     "src/cli.js",
     "src/client.js",
+    "types/cli.d.ts",
+    "types/client.d.ts",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "start": "node ./src/cli.js",
-    "test": "node ./tests/test_mcp_stdio.mjs"
+    "test": "node ./tests/test_mcp_stdio.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:types": "tsc",
+    "prepack": "npm run build:types"
   },
   "keywords": [
     "mcp",
@@ -49,5 +61,9 @@
   },
   "dependencies": {
     "viem": "^2.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }

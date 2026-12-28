@@ -14,6 +14,71 @@
 import { randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 
+/**
+ * @typedef {object} SafeCheckWalletProvider
+ * @property {() => Promise<string> | string} getAddress
+ * @property {(typedData: Record<string, unknown>) => Promise<string>} signTypedData
+ */
+
+/**
+ * @typedef {object} SafeCheckProviderOptions
+ * @property {string} [apiUrl]
+ * @property {number} [maxSpendUsdc]
+ * @property {number} [maxPerCallUsdc]
+ * @property {typeof fetch} [fetchImpl]
+ * @property {number} [timeoutMs]
+ * @property {unknown} [zod]
+ */
+
+/**
+ * @typedef {object} PreflightTxParams
+ * @property {string} to
+ * @property {string} [from]
+ * @property {string} [data]
+ * @property {string | number} [value]
+ * @property {boolean} [simulate]
+ * @property {boolean} [expectedPlainEoaFrom]
+ * @property {Record<string, unknown>} [stateOverrides]
+ */
+
+/**
+ * @typedef {object} SafeParityParams
+ * @property {string} safeAddress
+ * @property {string} [factoryAddress]
+ * @property {string} [creationCalldata]
+ * @property {Record<string, unknown>} [safeSetup]
+ */
+
+/**
+ * @typedef {object} Eip7702InspectParams
+ * @property {string} [account]
+ * @property {string[]} [accounts]
+ * @property {boolean} [expectedPlainEoa]
+ * @property {string[]} [allowlistedDelegates]
+ * @property {Record<string, unknown>} [simulateCall]
+ * @property {boolean} [useSimulateV1]
+ */
+
+/**
+ * @typedef {object} SafeCheckVerdict
+ * @property {boolean} ok
+ * @property {number} x402Version
+ * @property {{ success: boolean, transaction: string | null, network: string, payer: string }} [settlement]
+ * @property {{ riskScore: number, riskLevel: 'SAFE' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL', recommendedAction: 'ALLOW' | 'REVIEW_SIGNERS' | 'BLOCK', [key: string]: unknown }} preflight
+ */
+
+/**
+ * @typedef {object} AgentKitAction
+ * @property {string} name
+ * @property {string} description
+ * @property {Record<string, any>} schema
+ * @property {(args: Record<string, any>) => Promise<string>} invoke
+ */
+
+/**
+ * @typedef {{ preflightTransaction: Record<string, any>, verifySafeParity: Record<string, any>, inspectEip7702: Record<string, any>, serviceHealth: Record<string, any> }} SafeCheckActionSchemas
+ */
+
 export const DEFAULT_SAFECHECK_API_URL = 'https://safecheck.checksmith.dev';
 export const DEFAULT_STAGING_API_URL = 'https://safecheck-staging.checksmith.dev';
 const USDC_DECIMALS = 1_000_000n;
@@ -28,7 +93,7 @@ const SUPPORTED_NETWORK_TOKENS = new Set([
   '84532'
 ]);
 
-export const EIP3009_TYPES = {
+export const EIP3009_TYPES = /** @type {const} */ ({
   TransferWithAuthorization: [
     { name: 'from', type: 'address' },
     { name: 'to', type: 'address' },
@@ -37,8 +102,9 @@ export const EIP3009_TYPES = {
     { name: 'validBefore', type: 'uint256' },
     { name: 'nonce', type: 'bytes32' }
   ]
-};
+});
 
+/** @type {SafeCheckActionSchemas} */
 export const SAFECHECK_JSON_SCHEMAS = {
   preflightTransaction: {
     type: 'object',
@@ -47,9 +113,10 @@ export const SAFECHECK_JSON_SCHEMAS = {
       to: { type: 'string', description: 'Target 0x EVM address on Base.' },
       from: { type: 'string', description: 'Optional sender 0x EVM address (defaults to agent wallet).' },
       data: { type: 'string', description: '0x-prefixed hex calldata.' },
-      value: { type: 'string', description: 'Optional wei value.' },
+      value: { type: ['string', 'integer'], description: 'Optional wei value.' },
       simulate: { type: 'boolean', description: 'Run live eth_call dry-run (default true).' },
-      expectedPlainEoaFrom: { type: 'boolean', description: 'Escalate risk if sender has EIP-7702 delegation.' }
+      expectedPlainEoaFrom: { type: 'boolean', description: 'Escalate risk if sender has EIP-7702 delegation.' },
+      stateOverrides: { type: 'object', description: 'Optional eth_call state overrides keyed by 0x address.' }
     }
   },
   verifySafeParity: {
@@ -68,7 +135,9 @@ export const SAFECHECK_JSON_SCHEMAS = {
       account: { type: 'string', description: 'Single 0x EOA address.' },
       accounts: { type: 'array', items: { type: 'string' }, description: '1..25 0x EOA addresses.' },
       expectedPlainEoa: { type: 'boolean', description: 'Flag any active delegation.' },
-      allowlistedDelegates: { type: 'array', items: { type: 'string' }, description: 'Trusted delegate contracts.' }
+      allowlistedDelegates: { type: 'array', items: { type: 'string' }, description: 'Trusted delegate contracts.' },
+      simulateCall: { type: 'object', description: 'Optional dry-run call (single account only).' },
+      useSimulateV1: { type: 'boolean', description: 'Attempt eth_simulateV1 when supported.' }
     }
   },
   serviceHealth: {
@@ -77,8 +146,12 @@ export const SAFECHECK_JSON_SCHEMAS = {
   }
 };
 
+/**
+ * @param {unknown} [explicitZod]
+ * @returns {any}
+ */
 function tryLoadZod(explicitZod = null) {
-  if (explicitZod && typeof explicitZod.object === 'function') return explicitZod;
+  if (explicitZod && typeof (/** @type {any} */ (explicitZod)).object === 'function') return explicitZod;
   try {
     const req = createRequire(import.meta.url);
     const mod = req('zod');
@@ -88,6 +161,10 @@ function tryLoadZod(explicitZod = null) {
   }
 }
 
+/**
+ * @param {any} z
+ * @returns {SafeCheckActionSchemas}
+ */
 export function buildZodSchemas(z) {
   const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'Must be a 20-byte 0x EVM address');
   return {
@@ -97,7 +174,8 @@ export function buildZodSchemas(z) {
       data: z.string().optional().describe('0x-prefixed hex calldata.'),
       value: z.union([z.string(), z.number()]).optional().describe('Optional wei value.'),
       simulate: z.boolean().optional().describe('Run live eth_call dry-run (default true).'),
-      expectedPlainEoaFrom: z.boolean().optional().describe('Escalate risk if sender has EIP-7702 delegation.')
+      expectedPlainEoaFrom: z.boolean().optional().describe('Escalate risk if sender has EIP-7702 delegation.'),
+      stateOverrides: z.record(z.string(), z.unknown()).optional().describe('Optional eth_call state overrides keyed by 0x address.')
     }),
     verifySafeParity: z.object({
       safeAddress: evmAddress.describe('Safe 0x address on Base.'),
@@ -109,13 +187,19 @@ export function buildZodSchemas(z) {
       account: evmAddress.optional().describe('Single 0x EOA address.'),
       accounts: z.array(evmAddress).min(1).max(25).optional().describe('1..25 0x EOA addresses.'),
       expectedPlainEoa: z.boolean().optional().describe('Flag any active delegation.'),
-      allowlistedDelegates: z.array(evmAddress).optional().describe('Trusted delegate contracts.')
+      allowlistedDelegates: z.array(evmAddress).optional().describe('Trusted delegate contracts.'),
+      simulateCall: z.record(z.string(), z.unknown()).optional().describe('Optional dry-run call (single account only).'),
+      useSimulateV1: z.boolean().optional().describe('Attempt eth_simulateV1 when supported.')
     }),
     serviceHealth: z.object({})
   };
 }
 
 export class SafeCheckBlockedTransactionError extends Error {
+  /**
+   * @param {string} message
+   * @param {SafeCheckVerdict} audit
+   */
   constructor(message, audit) {
     super(message);
     this.name = 'SafeCheckBlockedTransactionError';
@@ -124,6 +208,10 @@ export class SafeCheckBlockedTransactionError extends Error {
 }
 
 export class SafeCheckSpendCapError extends Error {
+  /**
+   * @param {string} message
+   * @param {Record<string, unknown>} [details]
+   */
   constructor(message, details = {}) {
     super(message);
     this.name = 'SafeCheckSpendCapError';
@@ -131,17 +219,29 @@ export class SafeCheckSpendCapError extends Error {
   }
 }
 
+/**
+ * @param {number | string} amountUsdc
+ * @returns {bigint}
+ */
 function usdcToAtomic(amountUsdc) {
   const num = Number(amountUsdc);
   if (!Number.isFinite(num) || num < 0) throw new Error(`Invalid USDC amount: ${amountUsdc}`);
   return BigInt(Math.round(num * 1_000_000));
 }
 
+/**
+ * @param {bigint | number | string} atomic
+ * @returns {string}
+ */
 function atomicToUsdc(atomic) {
   const v = BigInt(atomic);
   return `${v / USDC_DECIMALS}.${(v % USDC_DECIMALS).toString().padStart(6, '0')}`;
 }
 
+/**
+ * @param {string} network
+ * @returns {number}
+ */
 function parseChainId(network) {
   if (typeof network !== 'string' || !network.startsWith('eip155:')) {
     throw new Error(`Unsupported x402 network: ${network}`);
@@ -151,18 +251,32 @@ function parseChainId(network) {
   return id;
 }
 
+/**
+ * @param {string} b64
+ * @returns {any}
+ */
 function decodeB64Json(b64) {
   return JSON.parse(Buffer.from(String(b64).trim(), 'base64').toString('utf8'));
 }
 
+/**
+ * @param {unknown} obj
+ * @returns {string}
+ */
 function encodeB64Json(obj) {
   return Buffer.from(JSON.stringify(obj), 'utf8').toString('base64');
 }
 
+/**
+ * @param {unknown} network
+ * @returns {string[]}
+ */
 function extractNetworkTokens(network) {
   if (!network) return [];
   if (typeof network === 'string') return [network.trim().toLowerCase()];
-  return [network.networkId, network.chainId, network.caip2, network.id]
+  if (typeof network !== 'object') return [];
+  const obj = /** @type {Record<string, unknown>} */ (network);
+  return [obj.networkId, obj.chainId, obj.caip2, obj.id]
     .filter((v) => v !== undefined && v !== null)
     .map((v) => String(v).trim().toLowerCase());
 }
@@ -171,14 +285,18 @@ function extractNetworkTokens(network) {
  * Lightweight x402 v2 client bound to any AgentKit EvmWalletProvider or custom EIP-712 signer.
  */
 export class AgentKitSafeCheckClient {
-  constructor({
-    apiUrl = DEFAULT_SAFECHECK_API_URL,
-    walletProvider,
-    maxSpendUsdc = 1.0,
-    maxPerCallUsdc = 0.05,
-    fetchImpl = globalThis.fetch,
-    timeoutMs = 20000
-  } = {}) {
+  /**
+   * @param {SafeCheckProviderOptions & { walletProvider: SafeCheckWalletProvider }} options
+   */
+  constructor(options) {
+    const {
+      apiUrl = DEFAULT_SAFECHECK_API_URL,
+      walletProvider,
+      maxSpendUsdc = 1.0,
+      maxPerCallUsdc = 0.05,
+      fetchImpl = globalThis.fetch,
+      timeoutMs = 20000
+    } = options || /** @type {any} */ ({});
     if (!walletProvider || typeof walletProvider.getAddress !== 'function' || typeof walletProvider.signTypedData !== 'function') {
       throw new Error('walletProvider must expose getAddress() and signTypedData(typedData)');
     }
@@ -199,9 +317,16 @@ export class AgentKitSafeCheckClient {
     this.spentAtomic = 0n;
     this.reservedAtomic = 0n;
     this.fetchImpl = fetchImpl;
-    this.timeoutMs = timeoutMs;
+    const rawTimeout = Number(timeoutMs);
+    if (!Number.isFinite(rawTimeout) || rawTimeout <= 0) {
+      throw new Error(`Invalid timeoutMs: ${timeoutMs}`);
+    }
+    this.timeoutMs = rawTimeout;
   }
 
+  /**
+   * @returns {{ spentUsdc: string, reservedUsdc: string, maxSpendUsdc: string, remainingUsdc: string }}
+   */
   getSpendStats() {
     const committed = this.spentAtomic + this.reservedAtomic;
     return {
@@ -212,6 +337,10 @@ export class AgentKitSafeCheckClient {
     };
   }
 
+  /**
+   * @internal
+   * @param {bigint} amountAtomic
+   */
   _reserveBudget(amountAtomic) {
     if (amountAtomic <= 0n) throw new Error('Invalid payment amount in x402 challenge');
     if (amountAtomic > this.maxPerCallAtomic) {
@@ -227,6 +356,12 @@ export class AgentKitSafeCheckClient {
     this.reservedAtomic += amountAtomic;
   }
 
+  /**
+   * @internal
+   * @param {string} path
+   * @param {RequestInit} [init]
+   * @returns {Promise<{ res: Response, data: any }>}
+   */
   async _fetchJson(path, init = {}) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
@@ -245,12 +380,21 @@ export class AgentKitSafeCheckClient {
     }
   }
 
+  /**
+   * @returns {Promise<Record<string, unknown>>}
+   */
   async health() {
     const { res, data } = await this._fetchJson('/health', { method: 'GET' });
     if (!res.ok) throw new Error(`SafeCheck /health failed: HTTP ${res.status}`);
     return data;
   }
 
+  /**
+   * @internal
+   * @param {string} path
+   * @param {unknown} body
+   * @returns {Promise<SafeCheckVerdict>}
+   */
   async _callPaid(path, body) {
     const payloadStr = JSON.stringify(body);
     const first = await this._fetchJson(path, {
@@ -268,10 +412,17 @@ export class AgentKitSafeCheckClient {
 
     const challengeHdr = first.res.headers.get('PAYMENT-REQUIRED');
     const challenge = challengeHdr ? decodeB64Json(challengeHdr) : first.data;
-    const req = (challenge?.accepts || []).find((a) => a.scheme === 'exact' && String(a.network || '').startsWith('eip155:'));
+    const req = (challenge?.accepts || []).find(
+      /** @param {any} a */ (a) => a.scheme === 'exact' && String(a.network || '').startsWith('eip155:')
+    );
     if (!req) throw new Error('No supported exact EVM x402 payment requirement returned');
 
-    const amountAtomic = BigInt(req.amount || req.maxAmountRequired || '0');
+    let amountAtomic;
+    try {
+      amountAtomic = BigInt(req.amount || req.maxAmountRequired || '0');
+    } catch {
+      throw new Error(`Invalid payment amount in x402 challenge: ${String(req.amount || req.maxAmountRequired)}`);
+    }
     this._reserveBudget(amountAtomic);
 
     let settled = false;
@@ -335,6 +486,15 @@ export class AgentKitSafeCheckClient {
       this.reservedAtomic -= amountAtomic;
       this.spentAtomic += amountAtomic;
       settled = true;
+
+      const receiptHdr = paid.res.headers.get('PAYMENT-RESPONSE') || paid.res.headers.get('X-PAYMENT-RESPONSE');
+      if (receiptHdr && paid.data && !paid.data.settlement) {
+        try {
+          paid.data.settlement = decodeB64Json(receiptHdr);
+        } catch {
+          // Ignore malformed optional receipt header after confirmed 200 settlement
+        }
+      }
       return paid.data;
     } finally {
       if (!settled) {
@@ -343,14 +503,26 @@ export class AgentKitSafeCheckClient {
     }
   }
 
+  /**
+   * @param {PreflightTxParams} params
+   * @returns {Promise<SafeCheckVerdict>}
+   */
   preflightTransaction(params) {
     return this._callPaid('/v1/preflight', params);
   }
 
+  /**
+   * @param {SafeParityParams} params
+   * @returns {Promise<SafeCheckVerdict>}
+   */
   verifySafeParity(params) {
     return this._callPaid('/v1/preflight/safe-parity', params);
   }
 
+  /**
+   * @param {Eip7702InspectParams} params
+   * @returns {Promise<SafeCheckVerdict>}
+   */
   inspectEip7702(params) {
     return this._callPaid('/v1/preflight/eip7702', params);
   }
@@ -359,15 +531,20 @@ export class AgentKitSafeCheckClient {
 /**
  * Deterministic pre-sign guardrail middleware.
  * Call right before walletProvider.sendTransaction(tx) to block HIGH/CRITICAL hazards automatically.
+ *
+ * @param {AgentKitSafeCheckClient} client
+ * @param {PreflightTxParams} txParams
+ * @param {{ blockOnReview?: boolean }} [options]
+ * @returns {Promise<SafeCheckVerdict>}
  */
 export async function assertSafeToSign(client, txParams, { blockOnReview = false } = {}) {
   const audit = await client.preflightTransaction(txParams);
-  const preflight = audit?.preflight || {};
-  const action = preflight.recommendedAction;
+  const preflight = audit?.preflight;
+  const action = preflight?.recommendedAction;
   const shouldBlock = action === 'BLOCK' || (blockOnReview && action === 'REVIEW_SIGNERS');
   if (shouldBlock) {
     throw new SafeCheckBlockedTransactionError(
-      `SafeCheck blocked transaction to ${txParams.to}: riskLevel=${preflight.riskLevel} (score=${preflight.riskScore}, action=${action})`,
+      `SafeCheck blocked transaction to ${txParams.to}: riskLevel=${preflight?.riskLevel} (score=${preflight?.riskScore}, action=${action})`,
       audit
     );
   }
@@ -380,8 +557,12 @@ export async function assertSafeToSign(client, txParams, { blockOnReview = false
  * falling back to JSON Schema only in bare dependency-free environments.
  */
 export class SafeCheckActionProvider {
+  /**
+   * @param {SafeCheckProviderOptions} [options]
+   */
   constructor(options = {}) {
     this.name = 'safecheck';
+    /** @type {unknown[]} */
     this.actionProviders = [];
     this.options = {
       apiUrl: options.apiUrl || DEFAULT_SAFECHECK_API_URL,
@@ -391,15 +572,26 @@ export class SafeCheckActionProvider {
       timeoutMs: options.timeoutMs || 20000
     };
     const zMod = tryLoadZod(options.zod || null);
+    /** @internal @type {SafeCheckActionSchemas} */
     this._schemas = zMod ? buildZodSchemas(zMod) : SAFECHECK_JSON_SCHEMAS;
+    /** @internal @type {WeakMap<SafeCheckWalletProvider, AgentKitSafeCheckClient>} */
     this._clients = new WeakMap();
   }
 
+  /**
+   * @param {unknown} network
+   * @returns {boolean}
+   */
   supportsNetwork(network) {
     const tokens = extractNetworkTokens(network);
     return tokens.some((t) => SUPPORTED_NETWORK_TOKENS.has(t));
   }
 
+  /**
+   * @internal
+   * @param {SafeCheckWalletProvider} walletProvider
+   * @returns {AgentKitSafeCheckClient}
+   */
   _clientFor(walletProvider) {
     let client = this._clients.get(walletProvider);
     if (!client) {
@@ -412,6 +604,10 @@ export class SafeCheckActionProvider {
     return client;
   }
 
+  /**
+   * @param {SafeCheckWalletProvider} walletProvider
+   * @returns {AgentKitAction[]}
+   */
   getActions(walletProvider) {
     const client = this._clientFor(walletProvider);
 
@@ -423,7 +619,9 @@ export class SafeCheckActionProvider {
         schema: this._schemas.preflightTransaction,
         invoke: async (args) => {
           const sender = args.from || (await walletProvider.getAddress());
-          const audit = await client.preflightTransaction({ ...args, from: sender });
+          const audit = await client.preflightTransaction(
+            /** @type {PreflightTxParams} */ ({ ...args, from: sender })
+          );
           return JSON.stringify({ ...audit, spendStats: client.getSpendStats() });
         }
       },
@@ -433,7 +631,7 @@ export class SafeCheckActionProvider {
           'Audit a Safe multisig on Base ($0.01 USDC via x402): owners, threshold, nonce, ETH/USDC balances, and counterfactual CREATE2 factory parity verification before funding.',
         schema: this._schemas.verifySafeParity,
         invoke: async (args) => {
-          const audit = await client.verifySafeParity(args);
+          const audit = await client.verifySafeParity(/** @type {SafeParityParams} */ (args));
           return JSON.stringify({ ...audit, spendStats: client.getSpendStats() });
         }
       },
@@ -443,7 +641,7 @@ export class SafeCheckActionProvider {
           'Batch inspect 1..25 Base EOAs ($0.01 USDC via x402) for EIP-7702 (0xef0100) delegation bytecode and delegate contract risks.',
         schema: this._schemas.inspectEip7702,
         invoke: async (args) => {
-          const audit = await client.inspectEip7702(args);
+          const audit = await client.inspectEip7702(/** @type {Eip7702InspectParams} */ (args));
           return JSON.stringify({ ...audit, spendStats: client.getSpendStats() });
         }
       },
@@ -460,6 +658,10 @@ export class SafeCheckActionProvider {
   }
 }
 
+/**
+ * @param {SafeCheckProviderOptions} [options]
+ * @returns {SafeCheckActionProvider}
+ */
 export function safecheckActionProvider(options = {}) {
   return new SafeCheckActionProvider(options);
 }

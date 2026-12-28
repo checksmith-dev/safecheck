@@ -16,18 +16,66 @@ import {
   SafeCheckSpendCapError
 } from './client.js';
 
+/**
+ * @typedef {string | number | null} JsonRpcId
+ */
+
+/**
+ * @typedef {object} JsonRpcRequest
+ * @property {'2.0'} jsonrpc
+ * @property {JsonRpcId} [id]
+ * @property {string} method
+ * @property {Record<string, unknown>} [params]
+ */
+
+/**
+ * @typedef {object} JsonRpcSuccessResponse
+ * @property {'2.0'} jsonrpc
+ * @property {JsonRpcId} id
+ * @property {Record<string, unknown>} result
+ */
+
+/**
+ * @typedef {object} JsonRpcErrorResponse
+ * @property {'2.0'} jsonrpc
+ * @property {JsonRpcId} id
+ * @property {{ code: number, message: string }} error
+ */
+
+/**
+ * @typedef {JsonRpcSuccessResponse | JsonRpcErrorResponse} JsonRpcResponse
+ */
+
+/**
+ * @typedef {object} McpToolCallResult
+ * @property {boolean} isError
+ * @property {Record<string, unknown>} structuredContent
+ * @property {{ type: 'text', text: string }[]} content
+ * @property {Record<string, unknown>} [_meta]
+ */
+
+/**
+ * @typedef {object} McpToolDefinition
+ * @property {string} name
+ * @property {string} title
+ * @property {string} description
+ * @property {Record<string, unknown>} inputSchema
+ * @property {{ readOnlyHint: boolean, destructiveHint: boolean, idempotentHint: boolean, openWorldHint: boolean }} annotations
+ */
+
 export const MCP_PROTOCOL_VERSION = '2025-03-26';
 const SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']);
 
 export const SERVER_INFO = {
   name: 'dev.checksmith/safecheck',
   title: 'Checksmith SafeCheck Pre-Flight Verifier',
-  version: '1.1.0'
+  version: '1.1.1'
 };
 
 export const SERVER_INSTRUCTIONS =
   'Call safecheck_preflight_tx before signing or broadcasting Base Mainnet transactions. Respect recommendedAction: BLOCK on HIGH or CRITICAL verdicts. Paid tools cost $0.01 USDC on Base via x402 v2 and enforce SAFECHECK_MAX_SPEND_USDC.';
 
+/** @type {McpToolDefinition[]} */
 export const TOOL_DEFINITIONS = [
   {
     name: 'safecheck_health',
@@ -97,15 +145,33 @@ export const TOOL_DEFINITIONS = [
   }
 ];
 
+/**
+ * @param {JsonRpcId} id
+ * @param {Record<string, unknown>} result
+ * @returns {JsonRpcSuccessResponse}
+ */
 function ok(id, result) {
   return { jsonrpc: '2.0', id, result };
 }
 
+/**
+ * @param {JsonRpcId} id
+ * @param {number} code
+ * @param {string} message
+ * @returns {JsonRpcErrorResponse}
+ */
 function err(id, code, message) {
   return { jsonrpc: '2.0', id, error: { code, message } };
 }
 
+/**
+ * @param {Record<string, unknown>} payload
+ * @param {boolean} [isError]
+ * @param {Record<string, unknown> | null} [meta]
+ * @returns {McpToolCallResult}
+ */
 function toolResult(payload, isError = false, meta = null) {
+  /** @type {McpToolCallResult} */
   const out = {
     isError,
     structuredContent: payload,
@@ -115,21 +181,33 @@ function toolResult(payload, isError = false, meta = null) {
   return out;
 }
 
+/**
+ * @param {SafeCheckClient} client
+ * @returns {(payload: unknown) => Promise<JsonRpcResponse | JsonRpcResponse[] | null>}
+ */
 export function createStdioDispatcher(client) {
+  /**
+   * @param {unknown} msg
+   * @returns {Promise<JsonRpcResponse | null>}
+   */
   async function dispatchSingle(msg) {
     if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
       return err(null, -32600, 'Invalid JSON-RPC Request');
     }
-    const hasId = Object.prototype.hasOwnProperty.call(msg, 'id');
-    const id = hasId ? msg.id : null;
-    if (msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') {
+    const reqObj = /** @type {Record<string, unknown>} */ (msg);
+    const hasId = Object.prototype.hasOwnProperty.call(reqObj, 'id');
+    const id = hasId ? /** @type {JsonRpcId} */ (reqObj.id) : null;
+    if (reqObj.jsonrpc !== '2.0' || typeof reqObj.method !== 'string') {
       return hasId ? err(id, -32600, 'Invalid JSON-RPC 2.0 request') : null;
     }
     if (!hasId) return null; // Notification
 
-    const params = msg.params && typeof msg.params === 'object' ? msg.params : {};
+    const params =
+      reqObj.params && typeof reqObj.params === 'object' && !Array.isArray(reqObj.params)
+        ? /** @type {Record<string, unknown>} */ (reqObj.params)
+        : {};
 
-    if (msg.method === 'initialize') {
+    if (reqObj.method === 'initialize') {
       const requested = typeof params.protocolVersion === 'string' ? params.protocolVersion : MCP_PROTOCOL_VERSION;
       return ok(id, {
         protocolVersion: SUPPORTED_VERSIONS.has(requested) ? requested : MCP_PROTOCOL_VERSION,
@@ -138,16 +216,17 @@ export function createStdioDispatcher(client) {
         instructions: SERVER_INSTRUCTIONS
       });
     }
-    if (msg.method === 'ping') return ok(id, {});
-    if (msg.method === 'tools/list') return ok(id, { tools: TOOL_DEFINITIONS });
-    if (msg.method === 'resources/list') return ok(id, { resources: [] });
-    if (msg.method === 'prompts/list') return ok(id, { prompts: [] });
+    if (reqObj.method === 'ping') return ok(id, {});
+    if (reqObj.method === 'tools/list') return ok(id, { tools: TOOL_DEFINITIONS });
+    if (reqObj.method === 'resources/list') return ok(id, { resources: [] });
+    if (reqObj.method === 'prompts/list') return ok(id, { prompts: [] });
 
-    if (msg.method === 'tools/call') {
+    if (reqObj.method === 'tools/call') {
       const toolName = params.name;
-      const args = params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
-        ? params.arguments
-        : {};
+      const args =
+        params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments)
+          ? /** @type {Record<string, unknown>} */ (params.arguments)
+          : {};
 
       try {
         if (toolName === 'safecheck_health') {
@@ -155,24 +234,36 @@ export function createStdioDispatcher(client) {
           return ok(id, toolResult({ ...health, localSession: client.getSpendStats() }, false));
         }
         if (toolName === 'safecheck_preflight_tx') {
-          const res = await client.preflightTransaction(args);
+          const res = await client.preflightTransaction(/** @type {import('./client.js').PreflightTxParams} */ (args));
           return ok(
             id,
-            toolResult({ ...res, localSession: client.getSpendStats() }, false, res.settlement ? { 'x402/payment-response': res.settlement } : null)
+            toolResult(
+              { ...res, localSession: client.getSpendStats() },
+              false,
+              res.settlement ? { 'x402/payment-response': res.settlement } : null
+            )
           );
         }
         if (toolName === 'safecheck_verify_safe_parity') {
-          const res = await client.verifySafeParity(args);
+          const res = await client.verifySafeParity(/** @type {import('./client.js').SafeParityParams} */ (args));
           return ok(
             id,
-            toolResult({ ...res, localSession: client.getSpendStats() }, false, res.settlement ? { 'x402/payment-response': res.settlement } : null)
+            toolResult(
+              { ...res, localSession: client.getSpendStats() },
+              false,
+              res.settlement ? { 'x402/payment-response': res.settlement } : null
+            )
           );
         }
         if (toolName === 'safecheck_inspect_eip7702') {
-          const res = await client.inspectEip7702(args);
+          const res = await client.inspectEip7702(/** @type {import('./client.js').Eip7702InspectParams} */ (args));
           return ok(
             id,
-            toolResult({ ...res, localSession: client.getSpendStats() }, false, res.settlement ? { 'x402/payment-response': res.settlement } : null)
+            toolResult(
+              { ...res, localSession: client.getSpendStats() },
+              false,
+              res.settlement ? { 'x402/payment-response': res.settlement } : null
+            )
           );
         }
         return err(id, -32602, `Unknown tool: ${String(toolName)}`);
@@ -206,31 +297,39 @@ export function createStdioDispatcher(client) {
             )
           );
         }
-        return ok(id, toolResult({ ok: false, error: e?.message || String(e) }, true));
+        return ok(id, toolResult({ ok: false, error: e instanceof Error ? e.message : String(e) }, true));
       }
     }
 
-    return err(id, -32601, `Method not found: ${msg.method}`);
+    return err(id, -32601, `Method not found: ${reqObj.method}`);
   }
 
   return async function dispatch(payload) {
     if (Array.isArray(payload)) {
       if (payload.length === 0) return err(null, -32600, 'Empty JSON-RPC batch');
-      const results = (await Promise.all(payload.map(dispatchSingle))).filter((r) => r !== null);
+      const results = (await Promise.all(payload.map(dispatchSingle))).filter(
+        /** @returns {r is JsonRpcResponse} */ (r) => r !== null
+      );
       return results.length > 0 ? results : null;
     }
     return dispatchSingle(payload);
   };
 }
 
+/**
+ * @param {SafeCheckClient} [client]
+ * @returns {void}
+ */
 export function runStdioServer(client = new SafeCheckClient()) {
   const dispatch = createStdioDispatcher(client);
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
+  /** @type {Set<Promise<void>>} */
   const inFlight = new Set();
 
   rl.on('line', (line) => {
     const trimmed = line.trim();
     if (!trimmed) return;
+    /** @type {unknown} */
     let parsed;
     try {
       parsed = JSON.parse(trimmed);
@@ -246,10 +345,13 @@ export function runStdioServer(client = new SafeCheckClient()) {
           process.stdout.write(JSON.stringify(response) + '\n');
         }
       } catch (e) {
-        const fallbackId = parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'id')
-          ? parsed.id
-          : null;
-        process.stdout.write(JSON.stringify(err(fallbackId, -32603, e?.message || 'Internal error')) + '\n');
+        const fallbackId =
+          parsed && typeof parsed === 'object' && !Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, 'id')
+            ? /** @type {JsonRpcId} */ (/** @type {Record<string, unknown>} */ (parsed).id)
+            : null;
+        process.stdout.write(
+          JSON.stringify(err(fallbackId, -32603, e instanceof Error ? e.message : 'Internal error')) + '\n'
+        );
       }
     })();
 
@@ -265,6 +367,10 @@ export function runStdioServer(client = new SafeCheckClient()) {
 /**
  * Symlink-safe CLI entrypoint detector: works identically under `npx -y @checksmith/safecheck-mcp`,
  * `npm link`, Windows `.cmd` shims, and direct `node src/cli.js`.
+ *
+ * @param {string | undefined} [argv1]
+ * @param {string} [moduleUrl]
+ * @returns {boolean}
  */
 export function isCliEntrypoint(argv1 = process.argv[1], moduleUrl = import.meta.url) {
   if (!argv1) return false;

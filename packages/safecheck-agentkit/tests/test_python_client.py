@@ -151,6 +151,47 @@ class TestPythonSafeCheckClient(unittest.TestCase):
         self.assertEqual(client.spend_stats()["reserved_usdc"], "0.000000")
         self.assertEqual(client.spend_stats()["spent_usdc"], "0.020000")
 
+    def test_input_validation_and_header_receipt_parity(self) -> None:
+        with self.assertRaises(ValueError):
+            SafeCheckClient(max_spend_usdc=-1.0)
+        with self.assertRaises(ValueError):
+            SafeCheckClient(max_per_call_usdc=float("nan"))
+        with self.assertRaises(ValueError):
+            SafeCheckClient(timeout_seconds=0.0)
+
+        receipt = {"success": True, "transaction": "0x" + "ee" * 32, "network": "eip155:8453", "payer": CALLER}
+        receipt_b64 = base64.b64encode(json.dumps(receipt).encode("utf-8")).decode("ascii")
+
+        def transport(url: str, method: str, headers: dict, body: bytes | None, timeout: float) -> HttpResult:
+            if "PAYMENT-SIGNATURE" not in headers:
+                chal = {
+                    "x402Version": 2,
+                    "resource": {"url": url},
+                    "accepts": [{
+                        "scheme": "exact",
+                        "network": "eip155:8453",
+                        "amount": "10000",
+                        "asset": BASE_USDC,
+                        "payTo": PAY_TO,
+                        "maxTimeoutSeconds": 300,
+                        "extra": {"name": "USD Coin", "version": "2"},
+                    }],
+                }
+                return HttpResult(status=402, headers={}, body=chal)
+            return HttpResult(
+                status=200,
+                headers={"payment-response": receipt_b64},
+                body={"ok": True, "preflight": {"recommendedAction": "ALLOW"}},
+            )
+
+        client = SafeCheckClient(
+            address=CALLER,
+            sign_typed_data=lambda _: "0x" + "ab" * 65,
+            transport=transport,
+        )
+        res = client.inspect_eip7702(account=CALLER, use_simulate_v1=True)
+        self.assertEqual(res["settlement"]["transaction"], receipt["transaction"])
+
 
 if __name__ == "__main__":
     unittest.main()

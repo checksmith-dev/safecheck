@@ -118,6 +118,11 @@ async function main() {
   assert.equal(healthOut.status, 'ok');
 
   const preflightAction = actions.find((a) => a.name === 'safecheck_preflight_transaction');
+  assert.equal(typeof preflightAction.schema.safeParse, 'function', 'Expected live Zod schema on ActionProvider');
+  assert.equal(preflightAction.schema.safeParse({ to: BASE_USDC, data: '0x' }).success, true);
+  assert.equal(preflightAction.schema.safeParse({ to: 'not-an-address' }).success, false);
+  const parityAction = actions.find((a) => a.name === 'safecheck_verify_safe_parity');
+  assert.equal(parityAction.schema.safeParse({ safeAddress: PAY_TO, safeSetup: { threshold: 2 } }).success, true);
   const approveMax =
     '0x095ea7b3' +
     '000000000000000000000000' + SPENDER.slice(2) +
@@ -178,6 +183,39 @@ async function main() {
   await assert.rejects(() => rollbackClient.preflightTransaction({ to: BASE_USDC, data: '0x' }), /failed \(502\)/);
   assert.equal(rollbackClient.getSpendStats().spentUsdc, '0.000000');
   assert.equal(rollbackClient.getSpendStats().remainingUsdc, '0.010000');
+
+  // 4. Defensive guards: invalid timeoutMs, malformed 402 amount, and PAYMENT-RESPONSE header attachment
+  assert.throws(() => new AgentKitSafeCheckClient({ walletProvider: mockWalletProvider, timeoutMs: -1 }), /Invalid timeoutMs/);
+  const badAmountClient = new AgentKitSafeCheckClient({
+    walletProvider: mockWalletProvider,
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({ x402Version: 2, accepts: [{ scheme: 'exact', network: 'eip155:8453', amount: 'not-a-number', asset: BASE_USDC, payTo: PAY_TO }] }),
+        { status: 402, headers: { 'Content-Type': 'application/json' } }
+      )
+  });
+  await assert.rejects(() => badAmountClient.preflightTransaction({ to: BASE_USDC }), /Invalid payment amount/);
+
+  const hdrReceipt = { success: true, transaction: '0x' + 'fa'.repeat(32), network: 'eip155:8453', payer: AGENT_WALLET };
+  const hdrReceiptClient = new AgentKitSafeCheckClient({
+    walletProvider: mockWalletProvider,
+    fetchImpl: async (url, init = {}) => {
+      if (!init.headers?.['PAYMENT-SIGNATURE']) return mockFetch(url, init);
+      return new Response(
+        JSON.stringify({ ok: true, x402Version: 2, preflight: { riskScore: 0, riskLevel: 'SAFE', recommendedAction: 'ALLOW' } }),
+        {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'PAYMENT-RESPONSE': Buffer.from(JSON.stringify(hdrReceipt), 'utf8').toString('base64')
+          }
+        }
+      );
+    }
+  });
+  const hdrAudit = await hdrReceiptClient.preflightTransaction({ to: BASE_USDC, data: '0x' });
+  assert.equal(hdrAudit.settlement?.transaction, hdrReceipt.transaction);
+
   results.push('3_concurrent_spend_cap_and_502_rollback:PASS');
 
   console.log(JSON.stringify({ status: 'PASS', tests: results.length, results }));

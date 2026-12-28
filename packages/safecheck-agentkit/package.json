@@ -1,25 +1,28 @@
 {
   "name": "@checksmith/safecheck-agentkit",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Coinbase AgentKit ActionProvider & pre-sign transaction guardrail for Checksmith SafeCheck on Base Mainnet ($0.01 USDC via x402 v2).",
   "type": "module",
   "main": "./src/index.js",
-  "types": "./src/index.d.ts",
+  "types": "./types/index.d.ts",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
+      "types": "./types/index.d.ts",
       "import": "./src/index.js"
     }
   },
   "files": [
     "src/index.js",
-    "src/index.d.ts",
+    "types/index.d.ts",
     "python/safecheck_preflight.py",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "test": "node ./tests/test_agentkit.mjs"
+    "test": "node ./tests/test_agentkit.mjs",
+    "typecheck": "tsc --noEmit",
+    "build:types": "tsc",
+    "prepack": "npm run build:types"
   },
   "keywords": [
     "coinbase",
@@ -46,7 +49,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
-    "zod": "^3.24.0"
+    "zod": "^3.24.0 || ^4.6.6"
   },
   "peerDependencies": {
     "@coinbase/agentkit": ">=0.1.0",
@@ -59,5 +62,9 @@
     "viem": {
       "optional": true
     }
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }
