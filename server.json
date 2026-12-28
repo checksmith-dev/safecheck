@@ -3,7 +3,7 @@
   "name": "dev.checksmith/safecheck",
   "title": "Checksmith SafeCheck — Base Mainnet Transaction Pre-Flight Verifier",
   "description": "Base Mainnet ERC-20 honeypot/tax simulator, tx pre-flight, Safe CREATE2 & EIP-7702 auditor ($0.01 USDC via x402).",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "websiteUrl": "https://safecheck.checksmith.dev",
   "repository": {
     "url": "https://github.com/checksmith-dev/safecheck",
@@ -19,7 +19,7 @@
     {
       "registryType": "npm",
       "identifier": "@checksmith/safecheck-mcp",
-      "version": "1.2.0",
+      "version": "1.2.1",
       "transport": {
         "type": "stdio"
       },

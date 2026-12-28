@@ -69,7 +69,7 @@ const SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2
 export const SERVER_INFO = {
   name: 'dev.checksmith/safecheck',
   title: 'Checksmith SafeCheck Pre-Flight Verifier',
-  version: '1.2.0'
+  version: '1.2.1'
 };
 
 export const SERVER_INSTRUCTIONS =

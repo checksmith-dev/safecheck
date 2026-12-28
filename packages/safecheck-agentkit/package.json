@@ -1,6 +1,6 @@
 {
   "name": "@checksmith/safecheck-agentkit",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Coinbase AgentKit ActionProvider & pre-sign guardrail for Checksmith SafeCheck on Base Mainnet — ERC-20 honeypot/tax simulator + transaction preflight ($0.01 USDC via x402 v2).",
   "type": "module",
   "main": "./src/index.js",

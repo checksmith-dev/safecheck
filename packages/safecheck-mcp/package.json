@@ -1,6 +1,6 @@
 {
   "name": "@checksmith/safecheck-mcp",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "mcpName": "dev.checksmith/safecheck",
   "description": "MCP server & x402 auto-paying client for Checksmith SafeCheck — Base Mainnet ERC-20 honeypot & tax simulator, transaction pre-flight verifier, Safe CREATE2 parity auditor, and EIP-7702 delegation inspector ($0.01 USDC/call).",
   "type": "module",
