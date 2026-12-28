@@ -50,7 +50,7 @@
   ],
   "author": "Checksmith <hello@checksmith.dev>",
   "license": "MIT",
-  "homepage": "https://safecheck.checksmith.dev/llms.txt",
+  "homepage": "https://safecheck.checksmith.dev",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/checksmith-dev/safecheck.git",
