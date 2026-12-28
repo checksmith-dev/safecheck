@@ -112,7 +112,7 @@ async function main() {
   assert.equal(provider.supportsNetwork({ networkId: 'ethereum-mainnet', chainId: '1' }), false);
 
   const actions = provider.getActions(mockWalletProvider);
-  assert.equal(actions.length, 4);
+  assert.equal(actions.length, 5);
   const healthAction = actions.find((a) => a.name === 'safecheck_service_health');
   const healthOut = JSON.parse(await healthAction.invoke({}));
   assert.equal(healthOut.status, 'ok');
@@ -123,6 +123,12 @@ async function main() {
   assert.equal(preflightAction.schema.safeParse({ to: 'not-an-address' }).success, false);
   const parityAction = actions.find((a) => a.name === 'safecheck_verify_safe_parity');
   assert.equal(parityAction.schema.safeParse({ safeAddress: PAY_TO, safeSetup: { threshold: 2 } }).success, true);
+  const tokenAction = actions.find((a) => a.name === 'safecheck_preflight_token');
+  assert.equal(tokenAction.schema.safeParse({ token: BASE_USDC, simulate: true }).success, true);
+  assert.equal(tokenAction.schema.safeParse({ token: 'bad-addr' }).success, false);
+  const tokOut = JSON.parse(await tokenAction.invoke({ token: BASE_USDC }));
+  assert.equal(tokOut.ok, true);
+  assert.equal(tokOut.preflight.recommendedAction, 'ALLOW');
   const approveMax =
     '0x095ea7b3' +
     '000000000000000000000000' + SPENDER.slice(2) +
@@ -130,7 +136,7 @@ async function main() {
   const actionOut = JSON.parse(await preflightAction.invoke({ to: BASE_USDC, data: approveMax }));
   assert.equal(actionOut.ok, true);
   assert.equal(actionOut.preflight.recommendedAction, 'BLOCK');
-  assert.equal(actionOut.spendStats.spentUsdc, '0.010000');
+  assert.equal(actionOut.spendStats.spentUsdc, '0.020000');
   results.push('1_agentkit_action_provider_and_exact_network_filter:PASS');
 
   // 2. assertSafeToSign guardrail blocks CRITICAL tx & allows safe tx

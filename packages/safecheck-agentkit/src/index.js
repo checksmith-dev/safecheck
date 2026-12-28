@@ -42,6 +42,13 @@ import { createRequire } from 'node:module';
  */
 
 /**
+ * @typedef {object} PreflightTokenParams
+ * @property {string} token
+ * @property {boolean} [simulate]
+ * @property {string | number} [probeEthWei]
+ */
+
+/**
  * @typedef {object} SafeParityParams
  * @property {string} safeAddress
  * @property {string} [factoryAddress]
@@ -76,7 +83,7 @@ import { createRequire } from 'node:module';
  */
 
 /**
- * @typedef {{ preflightTransaction: Record<string, any>, verifySafeParity: Record<string, any>, inspectEip7702: Record<string, any>, serviceHealth: Record<string, any> }} SafeCheckActionSchemas
+ * @typedef {{ preflightTransaction: Record<string, any>, preflightToken: Record<string, any>, verifySafeParity: Record<string, any>, inspectEip7702: Record<string, any>, serviceHealth: Record<string, any> }} SafeCheckActionSchemas
  */
 
 export const DEFAULT_SAFECHECK_API_URL = 'https://safecheck.checksmith.dev';
@@ -117,6 +124,15 @@ export const SAFECHECK_JSON_SCHEMAS = {
       simulate: { type: 'boolean', description: 'Run live eth_call dry-run (default true).' },
       expectedPlainEoaFrom: { type: 'boolean', description: 'Escalate risk if sender has EIP-7702 delegation.' },
       stateOverrides: { type: 'object', description: 'Optional eth_call state overrides keyed by 0x address.' }
+    }
+  },
+  preflightToken: {
+    type: 'object',
+    required: ['token'],
+    properties: {
+      token: { type: 'string', description: 'Target 20-byte 0x ERC-20 token contract address on Base.' },
+      simulate: { type: 'boolean', description: 'Run atomic Base DEX Buy -> Approve -> Sell honeypot and tax simulation (default true).' },
+      probeEthWei: { type: ['string', 'integer'], description: 'Optional test swap size in wei (0.0001..1.0 ETH).' }
     }
   },
   verifySafeParity: {
@@ -176,6 +192,11 @@ export function buildZodSchemas(z) {
       simulate: z.boolean().optional().describe('Run live eth_call dry-run (default true).'),
       expectedPlainEoaFrom: z.boolean().optional().describe('Escalate risk if sender has EIP-7702 delegation.'),
       stateOverrides: z.record(z.string(), z.unknown()).optional().describe('Optional eth_call state overrides keyed by 0x address.')
+    }),
+    preflightToken: z.object({
+      token: evmAddress.describe('Target 20-byte 0x ERC-20 token contract address on Base.'),
+      simulate: z.boolean().optional().describe('Run atomic Base DEX Buy -> Approve -> Sell honeypot and tax simulation (default true).'),
+      probeEthWei: z.union([z.string(), z.number()]).optional().describe('Optional test swap size in wei (0.0001..1.0 ETH).')
     }),
     verifySafeParity: z.object({
       safeAddress: evmAddress.describe('Safe 0x address on Base.'),
@@ -512,6 +533,14 @@ export class AgentKitSafeCheckClient {
   }
 
   /**
+   * @param {PreflightTokenParams} params
+   * @returns {Promise<SafeCheckVerdict>}
+   */
+  preflightToken(params) {
+    return this._callPaid('/v1/preflight/token', params);
+  }
+
+  /**
    * @param {SafeParityParams} params
    * @returns {Promise<SafeCheckVerdict>}
    */
@@ -622,6 +651,16 @@ export class SafeCheckActionProvider {
           const audit = await client.preflightTransaction(
             /** @type {PreflightTxParams} */ ({ ...args, from: sender })
           );
+          return JSON.stringify({ ...audit, spendStats: client.getSpendStats() });
+        }
+      },
+      {
+        name: 'safecheck_preflight_token',
+        description:
+          'Pre-flight audit a Base ERC-20 token BEFORE swapping ($0.01 USDC via x402). Runs an atomic Uniswap v2/v3 & Aerodrome Buy -> Approve -> Sell probe to detect honeypots and buy/sell transfer taxes, checks liquidity depth, proxy/owner/pause authority, and bytecode rug risks. Never buy a token whose recommendedAction is BLOCK.',
+        schema: this._schemas.preflightToken,
+        invoke: async (args) => {
+          const audit = await client.preflightToken(/** @type {PreflightTokenParams} */ (args));
           return JSON.stringify({ ...audit, spendStats: client.getSpendStats() });
         }
       },

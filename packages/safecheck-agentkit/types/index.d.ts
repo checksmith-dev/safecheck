@@ -31,6 +31,11 @@ export type PreflightTxParams = {
     expectedPlainEoaFrom?: boolean;
     stateOverrides?: Record<string, unknown>;
 };
+export type PreflightTokenParams = {
+    token: string;
+    simulate?: boolean;
+    probeEthWei?: string | number;
+};
 export type SafeParityParams = {
     safeAddress: string;
     factoryAddress?: string;
@@ -69,6 +74,7 @@ export type AgentKitAction = {
 };
 export type SafeCheckActionSchemas = {
     preflightTransaction: Record<string, any>;
+    preflightToken: Record<string, any>;
     verifySafeParity: Record<string, any>;
     inspectEip7702: Record<string, any>;
     serviceHealth: Record<string, any>;
@@ -96,6 +102,12 @@ export type SafeCheckActionSchemas = {
  * @property {boolean} [simulate]
  * @property {boolean} [expectedPlainEoaFrom]
  * @property {Record<string, unknown>} [stateOverrides]
+ */
+/**
+ * @typedef {object} PreflightTokenParams
+ * @property {string} token
+ * @property {boolean} [simulate]
+ * @property {string | number} [probeEthWei]
  */
 /**
  * @typedef {object} SafeParityParams
@@ -128,7 +140,7 @@ export type SafeCheckActionSchemas = {
  * @property {(args: Record<string, any>) => Promise<string>} invoke
  */
 /**
- * @typedef {{ preflightTransaction: Record<string, any>, verifySafeParity: Record<string, any>, inspectEip7702: Record<string, any>, serviceHealth: Record<string, any> }} SafeCheckActionSchemas
+ * @typedef {{ preflightTransaction: Record<string, any>, preflightToken: Record<string, any>, verifySafeParity: Record<string, any>, inspectEip7702: Record<string, any>, serviceHealth: Record<string, any> }} SafeCheckActionSchemas
  */
 export declare const DEFAULT_SAFECHECK_API_URL = "https://safecheck.checksmith.dev";
 export declare const DEFAULT_STAGING_API_URL = "https://safecheck-staging.checksmith.dev";
@@ -212,6 +224,11 @@ export declare class AgentKitSafeCheckClient {
      * @returns {Promise<SafeCheckVerdict>}
      */
     preflightTransaction(params: PreflightTxParams): Promise<SafeCheckVerdict>;
+    /**
+     * @param {PreflightTokenParams} params
+     * @returns {Promise<SafeCheckVerdict>}
+     */
+    preflightToken(params: PreflightTokenParams): Promise<SafeCheckVerdict>;
     /**
      * @param {SafeParityParams} params
      * @returns {Promise<SafeCheckVerdict>}

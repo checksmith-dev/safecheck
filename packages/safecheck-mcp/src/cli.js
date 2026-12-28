@@ -69,11 +69,11 @@ const SUPPORTED_VERSIONS = new Set(['2024-11-05', '2025-03-26', '2025-06-18', '2
 export const SERVER_INFO = {
   name: 'dev.checksmith/safecheck',
   title: 'Checksmith SafeCheck Pre-Flight Verifier',
-  version: '1.1.1'
+  version: '1.2.0'
 };
 
 export const SERVER_INSTRUCTIONS =
-  'Call safecheck_preflight_tx before signing or broadcasting Base Mainnet transactions. Respect recommendedAction: BLOCK on HIGH or CRITICAL verdicts. Paid tools cost $0.01 USDC on Base via x402 v2 and enforce SAFECHECK_MAX_SPEND_USDC.';
+  'Call safecheck_preflight_token before buying Base ERC-20 tokens (atomic DEX buy/sell honeypot & tax simulator) and safecheck_preflight_tx before signing or broadcasting Base Mainnet transactions. Respect recommendedAction: BLOCK on HIGH or CRITICAL verdicts. Paid tools cost $0.01 USDC on Base via x402 v2 and enforce SAFECHECK_MAX_SPEND_USDC.';
 
 /** @type {McpToolDefinition[]} */
 export const TOOL_DEFINITIONS = [
@@ -101,6 +101,23 @@ export const TOOL_DEFINITIONS = [
         simulate: { type: 'boolean', description: 'Run live Base eth_call dry-run (default true).', default: true },
         expectedPlainEoaFrom: { type: 'boolean', description: 'Escalate if sender EOA has EIP-7702 delegation.', default: false },
         stateOverrides: { type: 'object', description: 'Optional eth_call state overrides.' }
+      },
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true }
+  },
+  {
+    name: 'safecheck_preflight_token',
+    title: 'Deterministic Token Honeypot, Buy/Sell Tax & Rug Simulator ($0.01 USDC)',
+    description:
+      'Audits a Base Mainnet ERC-20 token before swapping ($0.01 USDC via x402 v2): discovers the deepest Uniswap v2/v3 or Aerodrome liquidity pool, executes an atomic eth_call state-override Buy -> Approve -> Sell probe to detect honeypots and exact buy/sell transfer taxes, checks proxy/owner/pause authority, and scans bytecode for mint, blacklist, fee-setter, and selfdestruct risks.',
+    inputSchema: {
+      type: 'object',
+      required: ['token'],
+      properties: {
+        token: { type: 'string', description: 'Target 20-byte 0x ERC-20 token contract address on Base Mainnet.' },
+        simulate: { type: 'boolean', description: 'Run atomic Base DEX Buy -> Approve -> Sell honeypot and tax simulation (default true).', default: true },
+        probeEthWei: { type: ['string', 'integer'], description: 'Optional test swap size in wei (default 5000000000000000 = 0.005 ETH; 0.0001..1.0 ETH).' }
       },
       additionalProperties: false
     },
@@ -235,6 +252,17 @@ export function createStdioDispatcher(client) {
         }
         if (toolName === 'safecheck_preflight_tx') {
           const res = await client.preflightTransaction(/** @type {import('./client.js').PreflightTxParams} */ (args));
+          return ok(
+            id,
+            toolResult(
+              { ...res, localSession: client.getSpendStats() },
+              false,
+              res.settlement ? { 'x402/payment-response': res.settlement } : null
+            )
+          );
+        }
+        if (toolName === 'safecheck_preflight_token') {
+          const res = await client.preflightToken(/** @type {import('./client.js').PreflightTokenParams} */ (args));
           return ok(
             id,
             toolResult(

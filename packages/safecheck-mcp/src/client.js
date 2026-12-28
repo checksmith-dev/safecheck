@@ -92,6 +92,13 @@ import { randomBytes } from 'node:crypto';
  */
 
 /**
+ * @typedef {object} PreflightTokenParams
+ * @property {string} token
+ * @property {boolean} [simulate]
+ * @property {string | number} [probeEthWei]
+ */
+
+/**
  * @typedef {object} SafeParityParams
  * @property {string} safeAddress
  * @property {string} [factoryAddress]
@@ -550,6 +557,14 @@ export class SafeCheckClient {
    */
   async preflightTransaction(params) {
     return this._callPaidEndpoint('/v1/preflight', params);
+  }
+
+  /**
+   * @param {PreflightTokenParams} params
+   * @returns {Promise<SafeCheckVerdict>}
+   */
+  async preflightToken(params) {
+    return this._callPaidEndpoint('/v1/preflight/token', params);
   }
 
   /**

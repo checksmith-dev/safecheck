@@ -95,7 +95,7 @@ export declare const SERVER_INFO: {
     title: string;
     version: string;
 };
-export declare const SERVER_INSTRUCTIONS = "Call safecheck_preflight_tx before signing or broadcasting Base Mainnet transactions. Respect recommendedAction: BLOCK on HIGH or CRITICAL verdicts. Paid tools cost $0.01 USDC on Base via x402 v2 and enforce SAFECHECK_MAX_SPEND_USDC.";
+export declare const SERVER_INSTRUCTIONS = "Call safecheck_preflight_token before buying Base ERC-20 tokens (atomic DEX buy/sell honeypot & tax simulator) and safecheck_preflight_tx before signing or broadcasting Base Mainnet transactions. Respect recommendedAction: BLOCK on HIGH or CRITICAL verdicts. Paid tools cost $0.01 USDC on Base via x402 v2 and enforce SAFECHECK_MAX_SPEND_USDC.";
 /** @type {McpToolDefinition[]} */
 export declare const TOOL_DEFINITIONS: McpToolDefinition[];
 /**

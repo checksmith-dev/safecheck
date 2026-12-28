@@ -307,6 +307,17 @@ class SafeCheckClient:
             body["stateOverrides"] = state_overrides
         return self._call_paid("/v1/preflight", body)
 
+    def preflight_token(
+        self,
+        token: str,
+        simulate: bool = True,
+        probe_eth_wei: str | int | None = None,
+    ) -> dict[str, Any]:
+        body: dict[str, Any] = {"token": token, "simulate": simulate}
+        if probe_eth_wei is not None:
+            body["probeEthWei"] = str(probe_eth_wei)
+        return self._call_paid("/v1/preflight/token", body)
+
     def verify_safe_parity(
         self,
         safe_address: str,

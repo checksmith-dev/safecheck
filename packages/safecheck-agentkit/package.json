@@ -1,7 +1,7 @@
 {
   "name": "@checksmith/safecheck-agentkit",
-  "version": "1.1.1",
-  "description": "Coinbase AgentKit ActionProvider & pre-sign transaction guardrail for Checksmith SafeCheck on Base Mainnet ($0.01 USDC via x402 v2).",
+  "version": "1.2.0",
+  "description": "Coinbase AgentKit ActionProvider & pre-sign guardrail for Checksmith SafeCheck on Base Mainnet — ERC-20 honeypot/tax simulator + transaction preflight ($0.01 USDC via x402 v2).",
   "type": "module",
   "main": "./src/index.js",
   "types": "./types/index.d.ts",
@@ -42,7 +42,7 @@
   "homepage": "https://safecheck.checksmith.dev/llms.txt",
   "repository": {
     "type": "git",
-    "url": "https://github.com/checksmith-dev/safecheck.git",
+    "url": "git+https://github.com/checksmith-dev/safecheck.git",
     "directory": "packages/safecheck-agentkit"
   },
   "engines": {

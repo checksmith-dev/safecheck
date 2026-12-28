@@ -1,6 +1,6 @@
 # Checksmith SafeCheck — Pre-Flight Security SDK & MCP Server for Base Agents
 
-> Deterministic transaction pre-flight auditing, Safe multisig counterfactual CREATE2 verification, and batch EIP-7702 (`0xef0100`) delegation inspection on **Base Mainnet**. Pay-per-call (**\$0.01 USDC** via x402 v2) — zero API keys, zero accounts, zero charge on invalid input or upstream RPC failure.
+> Deterministic Base ERC-20 honeypot & buy/sell tax simulation (Uniswap v2/v3 & Aerodrome), transaction pre-flight auditing, Safe multisig counterfactual CREATE2 verification, and batch EIP-7702 (`0xef0100`) delegation inspection on **Base Mainnet**. Pay-per-call (**\$0.01 USDC** via x402 v2) — zero API keys, zero accounts, zero charge on invalid input or upstream RPC failure.
 
 - **Production API:** `https://safecheck.checksmith.dev`
 - **Remote Streamable HTTP MCP:** `https://safecheck.checksmith.dev/mcp`
@@ -90,6 +90,7 @@ Python clients can import [`packages/safecheck-agentkit/python/safecheck_preflig
 | Endpoint / MCP Tool | Price | Purpose |
 | :--- | :--- | :--- |
 | `GET /health` · `safecheck_health` | **Free** | Service status, active network (`eip155:8453`), USDC contract, and pricing |
+| `POST /v1/preflight/token` · `safecheck_preflight_token` | **\$0.01 USDC** | Atomic Base DEX Buy → Approve → Sell honeypot & tax simulator (Uniswap v2/v3, Aerodrome v2/CL), liquidity depth, proxy/owner/pause & bytecode rug scan |
 | `POST /v1/preflight` · `safecheck_preflight_tx` | **\$0.01 USDC** | Calldata hazard decoder, EIP-7702 check, and pinned-block Base `eth_call` dry-run |
 | `POST /v1/preflight/safe-parity` · `safecheck_verify_safe_parity` | **\$0.01 USDC** | Safe owners/threshold/nonce/singleton audit + counterfactual CREATE2 parity verification |
 | `POST /v1/preflight/eip7702` · `safecheck_inspect_eip7702` | **\$0.01 USDC** | Batch EIP-7702 (`0xef0100`) EOA delegation inspector (1–25 accounts/call) |

@@ -124,7 +124,7 @@ async function runTests() {
     ]);
     assert.equal(batchOut.length, 2);
     assert.equal(batchOut[0].result.serverInfo.name, 'dev.checksmith/safecheck');
-    assert.equal(batchOut[1].result.tools.length, 4);
+    assert.equal(batchOut[1].result.tools.length, 5);
 
     const health = await dispatch({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'safecheck_health', arguments: {} } });
     assert.equal(health.result.isError, false);
@@ -184,6 +184,16 @@ async function runTests() {
     assert.equal(res1.result.structuredContent.preflight.recommendedAction, 'BLOCK');
     assert.equal(client.getSpendStats().spentUsdc, '0.010000');
     assert.equal(client.getSpendStats().reservedAtomic, '0');
+
+    const resTok = await dispatch({
+      jsonrpc: '2.0',
+      id: 11,
+      method: 'tools/call',
+      params: { name: 'safecheck_preflight_token', arguments: { token: BASE_USDC } }
+    });
+    assert.equal(resTok.result.isError, false);
+    assert.equal(resTok.result.structuredContent.preflight.recommendedAction, 'ALLOW');
+    assert.equal(client.getSpendStats().spentUsdc, '0.020000');
     results.push('2_auto_pay_json_serializable_eip712_and_verdict:PASS');
   }
 
