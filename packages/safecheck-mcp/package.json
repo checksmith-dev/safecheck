@@ -10,7 +10,7 @@
     "./cli": "./src/cli.js"
   },
   "bin": {
-    "safecheck-mcp": "./src/cli.js"
+    "safecheck-mcp": "src/cli.js"
   },
   "files": [
     "src/cli.js",
@@ -41,7 +41,7 @@
   "homepage": "https://safecheck.checksmith.dev/llms.txt",
   "repository": {
     "type": "git",
-    "url": "https://github.com/checksmith-dev/safecheck.git",
+    "url": "git+https://github.com/checksmith-dev/safecheck.git",
     "directory": "packages/safecheck-mcp"
   },
   "engines": {
