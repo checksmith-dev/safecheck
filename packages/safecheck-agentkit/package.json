@@ -1,0 +1,63 @@
+{
+  "name": "@checksmith/safecheck-agentkit",
+  "version": "1.1.0",
+  "description": "Coinbase AgentKit ActionProvider & pre-sign transaction guardrail for Checksmith SafeCheck on Base Mainnet ($0.01 USDC via x402 v2).",
+  "type": "module",
+  "main": "./src/index.js",
+  "types": "./src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    }
+  },
+  "files": [
+    "src/index.js",
+    "src/index.d.ts",
+    "python/safecheck_preflight.py",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node ./tests/test_agentkit.mjs"
+  },
+  "keywords": [
+    "coinbase",
+    "agentkit",
+    "x402",
+    "base",
+    "usdc",
+    "safe",
+    "eip-7702",
+    "security",
+    "preflight",
+    "ai-agents",
+    "checksmith"
+  ],
+  "author": "Checksmith <hello@checksmith.dev>",
+  "license": "MIT",
+  "homepage": "https://safecheck.checksmith.dev/llms.txt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/checksmith-dev/safecheck.git",
+    "directory": "packages/safecheck-agentkit"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "zod": "^3.24.0"
+  },
+  "peerDependencies": {
+    "@coinbase/agentkit": ">=0.1.0",
+    "viem": ">=2.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@coinbase/agentkit": {
+      "optional": true
+    },
+    "viem": {
+      "optional": true
+    }
+  }
+}

@@ -1,0 +1,48 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.checksmith/safecheck",
+  "title": "Checksmith SafeCheck — Base Mainnet Transaction Pre-Flight Verifier",
+  "description": "Deterministic Base Mainnet transaction hazard decoder, Safe multisig counterfactual CREATE2 parity verifier, and batch EIP-7702 delegation inspector. Pay-per-call ($0.01 USDC on Base via x402 v2) with zero API keys.",
+  "version": "1.1.0",
+  "websiteUrl": "https://safecheck.checksmith.dev/llms.txt",
+  "repository": {
+    "url": "https://github.com/checksmith-dev/safecheck",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://safecheck.checksmith.dev/mcp"
+    }
+  ],
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@checksmith/safecheck-mcp",
+      "version": "1.1.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SAFECHECK_PRIVATE_KEY",
+          "description": "Optional 0x-prefixed EVM private key holding Base USDC to auto-sign $0.01 EIP-3009 x402 payments. Omit for free health/quote mode.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "SAFECHECK_MAX_SPEND_USDC",
+          "description": "Maximum cumulative USDC spend allowed per MCP session (default: 1.00).",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "SAFECHECK_API_URL",
+          "description": "Override SafeCheck API base URL (default: https://safecheck.checksmith.dev).",
+          "isRequired": false,
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

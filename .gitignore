@@ -1,0 +1,9 @@
+node_modules/
+package-lock.json
+__pycache__/
+*.pyc
+.env
+.env.*
+dist/
+coverage/
+.DS_Store
