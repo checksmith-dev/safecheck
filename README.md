@@ -19,7 +19,7 @@ SafeCheck runs a pinned-block deterministic audit before your agent signs and re
 
 ---
 
-## 4 Ways to Integrate (Pick One)
+## 5 Ways to Integrate (Pick One)
 
 ### 1. Remote Streamable HTTP MCP (Zero Install)
 For `@x402/mcp`-capable clients and remote MCP hosts:
@@ -84,6 +84,13 @@ curl -i -X POST https://safecheck.checksmith.dev/v1/preflight \
 
 Python clients can import [`packages/safecheck-agentkit/python/safecheck_preflight.py`](packages/safecheck-agentkit/python/safecheck_preflight.py).
 
+### 5. Portable Agent Skill (`skills.sh` / OpenClaw / Claude Code / Cursor)
+Install the fail-closed pre-swap & pre-sign guardrail skill directly into your coding or trading agent:
+```bash
+npx skills add checksmith-dev/safecheck
+```
+Or pair with **AgentCash** (`npx agentcash discover https://safecheck.checksmith.dev`) to auto-pay `$0.01` USDC calls directly from an agent wallet.
+
 ---
 
 ## Endpoints & Pricing
@@ -100,6 +107,7 @@ Python clients can import [`packages/safecheck-agentkit/python/safecheck_preflig
 ## Repository Layout
 - `packages/safecheck-mcp/` — Stdio MCP CLI & x402 v2 auto-paying client (`@checksmith/safecheck-mcp`)
 - `packages/safecheck-agentkit/` — Coinbase AgentKit ActionProvider (TypeScript/ESM) + Python client (`@checksmith/safecheck-agentkit`)
+- `skills/safecheck-base-preflight/` — Portable Agent Skill (`npx skills add checksmith-dev/safecheck`) for Base trading & wallet agents
 - `server.json` — Official MCP Registry manifest (`dev.checksmith/safecheck`)
 
 ## License
